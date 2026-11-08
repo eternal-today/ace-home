@@ -23,7 +23,7 @@ function Section({ icon, title, children, right }: { icon: React.ReactNode; titl
   );
 }
 
-export default function Parent({ onHome }: { onHome: () => void }) {
+export default function Parent({ onHome, onChances }: { onHome: () => void; onChances: () => void }) {
   const w = useWallet();
   const all = coupons();
   const active = all.filter(c => couponState(c) === 'active');
@@ -158,6 +158,11 @@ export default function Parent({ onHome }: { onHome: () => void }) {
             ))}
           </div>
           <p className="text-[11px] text-slate-400">되돌리기는 잘못 누른 경우에 써요. 별을 돌려주고 주·월 구매 제한 횟수에서도 빠져요.</p>
+        </Section>
+
+        <Section icon={<Ticket size={18} className="text-amber-500" />} title="찬스 목록">
+          <p className="text-sm text-slate-500 leading-relaxed">찬스를 끌어서 다른 단계로 옮기거나, 새 찬스를 넣고 고칠 수 있어요. 단계마다 가격·구매 제한·유효기간도 바꿔요.</p>
+          <button className="btn-secondary w-full py-3 flex items-center justify-center gap-2" onClick={onChances}><Ticket size={16} className="text-amber-500" />찬스 목록 고치기</button>
         </Section>
 
         <Section icon={<History size={18} className="text-trust-600" />} title="별 내역 (쓴 별 · 준 별)">

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, ChevronLeft, Clock, Star, Ticket } from 'lucide-react';
-import { CHANCES, Chance, TIERS, TIER_BY_ID } from '../ace/chances';
+import { CHANCES, Chance, TIERS, TIER_BY_ID, useChanceVersion } from '../ace/chances';
 import { BuyCheck, buyChance, purchaseCheck, useWallet } from '../ace/wallet';
 import { dayLabel, fireConfetti, toast } from '../ui';
 
@@ -20,6 +20,7 @@ function blockedText(chk: BuyCheck): string {
 }
 
 export default function Shop({ onBack, onCoupons }: { onBack: () => void; onCoupons: () => void }) {
+  useChanceVersion();   // 부모님이 찬스 목록을 고치면 다시 그림
   const w = useWallet();
   const [buying, setBuying] = useState<Chance | null>(null);
 
@@ -52,7 +53,7 @@ export default function Shop({ onBack, onCoupons }: { onBack: () => void; onCoup
                 <span className="flex items-center gap-1 text-[11px] font-bold text-slate-400"><Clock size={11} />{LIMIT_TEXT[t.id]}</span>
               </h4>
               <div className="grid sm:grid-cols-2 landscape:grid-cols-1 xl:landscape:grid-cols-2 gap-2">
-                {CHANCES.filter(c => c.tier === t.id).map(c => {
+                {CHANCES.filter(c => c.tier === t.id && !c.hidden).map(c => {
                   const chk = purchaseCheck(c, Date.now(), w);
                   return (
                     <button key={c.id} onClick={() => tap(c)}

@@ -11,12 +11,14 @@ import Home from './screens/Home';
 import Shop from './screens/Shop';
 import Coupons from './screens/Coupons';
 import Parent from './screens/Parent';
+import ChanceEditor from './screens/ChanceEditor';
+import { confirmLeave } from './ace/SaveBar';
 
 // 첫 화면 그리기 전에: 한자 첫날 데이터 옮기기, 축하 목록 준비
 migrateHanjaLegacy();
 initCelebration();
 
-type View = 'home' | 'shop' | 'coupons' | 'parent';
+type View = 'home' | 'shop' | 'coupons' | 'parent' | 'chances';
 
 /** 주소 끝의 #shop, #coupons 로 바로 열기 (과목 앱의 "에이스 홈에서 바꾸기" 버튼) */
 function viewFromHash(): View {
@@ -46,6 +48,7 @@ export default function App() {
       if (v === 'home') return;
       history.pushState({ ace: 1 }, '');
       guard.current = true;
+      if (v === 'chances') { if (confirmLeave()) setView('parent'); return; }   // 찬스 목록 고치기 → 부모님 화면
       setView('home');
     };
     window.addEventListener('popstate', onPop);
@@ -60,9 +63,15 @@ export default function App() {
     <div className="min-h-[100dvh] bg-slate-50 selection:bg-brand-100 selection:text-brand-900">
       <Overlays />
       <AnimatePresence mode="wait">
+        {view === 'chances' && (
+          <motion.div key="chances" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+            <ChanceEditor onBack={() => setView('parent')} />
+          </motion.div>
+        )}
+
         {view === 'parent' && (
           <motion.div key="parent" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-            <Parent onHome={() => setView('home')} />
+            <Parent onHome={() => setView('home')} onChances={() => setView('chances')} />
           </motion.div>
         )}
 

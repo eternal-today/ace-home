@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Calculator, ChevronRight, Crown, Lock, Sparkles, Star, Ticket } from 'lucide-react';
-import { TIERS } from '../ace/chances';
+import { TIERS, useChanceVersion } from '../ace/chances';
 import { LINKS } from '../ace/links';
 import { childName, couponState, coupons, mathWishCoupons, spendHistory, useWallet } from '../ace/wallet';
 import { CloseButton, Sheet, shortDate } from '../ui';
@@ -10,6 +10,7 @@ interface Props { onParent: () => void; onShop: () => void; onCoupons: () => voi
 
 export default function Home({ onParent, onShop, onCoupons }: Props) {
   const w = useWallet();
+  useChanceVersion();
   const name = childName();
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const activeCount = coupons().filter(c => couponState(c) === 'active').length + mathWishCoupons().length;
