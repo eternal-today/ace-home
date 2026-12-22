@@ -38,6 +38,12 @@ export default function Home({ onParent, onShop, onCoupons }: Props) {
       icon: <span className="text-3xl">🌳</span>,
       bg: 'from-[#149fa6] to-[#106870]', shadow: 'shadow-teal-200',
     },
+    {
+      // 아직 별 지갑·동기화와 연결하지 않음 → 오늘 푼 문제 수 대신 안내를 보여 줌. 연결할 때 src/ace/links.ts로 옮김
+      key: 'korean', name: '국어 에이스', href: new URL('../korean-ace/', LINKS.home).href, today: 0, note: '별은 아직 따로 모아요',
+      icon: <span className="text-2xl font-black text-white tracking-tight">가나</span>,
+      bg: 'from-[#b95589] to-[#8a3463]', shadow: 'shadow-pink-200',
+    },
   ];
 
   return (
@@ -73,7 +79,7 @@ export default function Home({ onParent, onShop, onCoupons }: Props) {
                 <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center shrink-0">{s.icon}</div>
                 <div className="flex-1 min-w-0">
                   <div className="text-2xl font-black text-white">{s.name}</div>
-                  <div className="text-white/80 text-sm font-bold mt-0.5">{s.today > 0 ? `오늘 ${s.today}문제 풀었어요` : '오늘 아직 안 풀었어요'}</div>
+                  <div className="text-white/80 text-sm font-bold mt-0.5">{'note' in s ? s.note : s.today > 0 ? `오늘 ${s.today}문제 풀었어요` : '오늘 아직 안 풀었어요'}</div>
                 </div>
                 <ChevronRight size={28} className="text-white/70 shrink-0" />
               </motion.a>
