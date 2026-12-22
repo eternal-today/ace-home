@@ -1,10 +1,10 @@
 /**
  * 에이스 시리즈 공통 별 지갑 — 규칙 문서(common/star-chance-rules.md) 1·2·4·8번
- * ※ src/ace 폴더는 허브·수학·한자·영어·생각 다섯 저장소에 똑같이 들어 있음. 고치면 다섯 곳에 같이 복사.
+ * ※ src/ace 폴더는 에이스 여섯 저장소(허브·수학·한자·영어·생각·국어)에 똑같이 들어 있음. 고치면 여섯 곳에 같이 복사.
  *
- * 다섯 앱이 같은 주소(eternal-today.github.io) 아래에 있어 기기 저장소를 함께 씀.
+ * 여섯 앱이 같은 주소(eternal-today.github.io) 아래에 있어 기기 저장소를 함께 씀.
  *
- * 남은 별 = 수학 번 별 + 한자 번 별 + 영어 번 별 + 부모님이 준 별
+ * 남은 별 = 수학 번 별 + 한자 번 별 + 영어 번 별 + 국어 번 별 + 부모님이 준 별
  *  - 생각 에이스는 별을 주지 않음 (2026-10-25). 생각 기록은 '오늘 푼 문제 수'에만 쓰고, 힌트로 쓴 별은 공통 장부에 적힘
  *         − 수학 기록 속 힌트 별 − 공통 장부의 힌트 별 − 쿠폰 가격(되돌린 쿠폰 제외)
  *  - 부모님이 준 별(용돈처럼)은 남은 별에만 더함. 축하·명예의 전당·뱃지(공부로 번 별)에는 넣지 않음
@@ -28,27 +28,38 @@ export const K = {
   cacheMath: 'ace_cache_math',     // 다른 기기에서 받은 수학 기록 요약
   cacheHanja: 'ace_cache_hanja',   // 다른 기기에서 받은 한자 기록 요약
   migratedHanja: 'ace_migrated_hanja_v1',
-  cacheEnglish: 'ace_cache_english',   // 다른 기기에서 받은 영어 기록 요약
-  migratedEnglish: 'ace_migrated_english_v1',
-  englishGone: 'ace_english_deleted',  // { [ts]: 지운 시각 } 부모님이 지운 영어 기록 (다른 기기에도 지운 것으로 알림)
-  cacheThinking: 'ace_cache_thinking',   // 다른 기기에서 받은 생각 기록 요약
-  migratedThinking: 'ace_migrated_thinking_v1',
-  thinkingGone: 'ace_thinking_deleted',  // { [ts]: 지운 시각 } 부모님이 지운 생각 기록
-  dirty: 'ace_sync_dirty',         // { wallet, hanja, english, thinking: number[] } 아직 서버에 안 올린 것
+  dirty: 'ace_sync_dirty',         // { wallet, hanja, english, thinking, korean: number[] } 아직 서버에 안 올린 것
 };
 
 /** 다른 앱이 쓰는 키 (대부분 읽기만) */
 const MATH = { records: 'records', wish: 'wish_coupons', used: 'used_coupons', config: 'app_config', pin: 'parent_pin' };
 const HANJA = { records: 'hanja_records', spends: 'hanja_spends', coupons: 'hanja_coupons', config: 'hanja_config', pin: 'hanja_parent_pin' };
-const ENGLISH = { records: 'english_records', config: 'english_config', pin: 'english_parent_pin' };
-const THINKING = { records: 'thinking_records', config: 'thinking_config', pin: 'thinking_parent_pin' };
+
+/**
+ * 요약만 올리는 과목 (영어부터). 기록·설정 저장 방식이 모두 같아 이 표 하나로 다룸.
+ *   records/config/pin : 그 앱이 쓰는 키
+ *   cache    : 다른 기기에서 받은 기록 요약
+ *   migrated : 처음 한 번 지금까지의 기록을 올렸는지
+ *   gone     : { [ts]: 지운 시각 } 부모님이 지운 기록 (다른 기기에도 지운 것으로 알림)
+ * 새 과목은 여기에 한 줄 더하고 links.ts·prefs.ts에도 더함.
+ */
+export type LogSubject = 'english' | 'thinking' | 'korean';
+const LOG_SUBJECTS: LogSubject[] = ['english', 'thinking', 'korean'];
+const logKeys = (s: LogSubject, migrated: string) => ({
+  records: `${s}_records`, config: `${s}_config`, pin: `${s}_parent_pin`, cache: `ace_cache_${s}`, gone: `ace_${s}_deleted`, migrated,
+});
+const LOG = {
+  english: { ...logKeys('english', 'ace_migrated_english_v1'), noStars: false },
+  thinking: { ...logKeys('thinking', 'ace_migrated_thinking_v1'), noStars: true },   // 별 없는 과목 (나무에 물을 줌)
+  korean: { ...logKeys('korean', 'ace_migrated_korean_v1'), noStars: false },
+};
 
 const DAY = 24 * 60 * 60 * 1000;
 
 // ─────────────────────────────────────────────
 // 타입
 // ─────────────────────────────────────────────
-export type Subject = 'math' | 'hanja' | 'english' | 'thinking';
+export type Subject = 'math' | 'hanja' | LogSubject;
 
 export interface LedgerEntry {
   id: number;
@@ -81,6 +92,7 @@ export interface Summary {
   mathEarned: number;
   hanjaEarned: number;
   englishEarned: number;
+  koreanEarned: number;
   earned: number;        // 합산 번 별 (축하·명예의 전당 기준, 공부로 번 별만)
   gifted: number;        // 부모님이 준 별 (뺀 것 포함한 합계)
   spent: number;         // 쓴 별 전체
@@ -90,6 +102,7 @@ export interface Summary {
   todayHanja: number;
   todayEnglish: number;
   todayThinking: number;
+  todayKorean: number;
 }
 
 // ─────────────────────────────────────────────
@@ -135,7 +148,7 @@ export function onWalletDirty(fn: () => void) { changeHooks.add(fn); return () =
 function subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
 if (typeof window !== 'undefined') {
   // 같은 기기의 다른 탭(다른 에이스 앱)에서 바꾼 경우
-  window.addEventListener('storage', e => { if (!e.key || e.key.startsWith('ace_') || e.key === MATH.records || e.key === HANJA.records || e.key === ENGLISH.records || e.key === THINKING.records) notifyWallet(); });
+  window.addEventListener('storage', e => { if (!e.key || e.key.startsWith('ace_') || e.key === MATH.records || e.key === HANJA.records || LOG_SUBJECTS.some(s => LOG[s].records === e.key)) notifyWallet(); });
 }
 
 /** 지갑 요약을 쓰는 화면용 훅 */
@@ -147,10 +160,12 @@ export function useWallet(): Summary {
 // ─────────────────────────────────────────────
 // 동기화 대기열
 // ─────────────────────────────────────────────
-export type SyncProfile = 'wallet' | 'hanja' | 'english' | 'thinking';
+export type SyncProfile = 'wallet' | 'hanja' | LogSubject;
+export const SYNC_PROFILES: SyncProfile[] = ['wallet', 'hanja', ...LOG_SUBJECTS];
+const isLog = (p: string): p is LogSubject => (LOG_SUBJECTS as string[]).includes(p);
 export function readDirty(): Record<SyncProfile, number[]> {
   const d = readJSON<Partial<Record<SyncProfile, number[]>>>(K.dirty, {});
-  return { wallet: d.wallet || [], hanja: d.hanja || [], english: d.english || [], thinking: d.thinking || [] };
+  return Object.fromEntries(SYNC_PROFILES.map(p => [p, d[p] || []])) as Record<SyncProfile, number[]>;
 }
 export function writeDirty(d: Record<SyncProfile, number[]>) { writeJSON(K.dirty, d); }
 export function markDirty(p: SyncProfile, id: number) {
@@ -191,34 +206,18 @@ function hanjaRows(): Map<number, HanjaRow> {
   return out;
 }
 
-/** 영어 기록 (이 기기 + 다른 기기에서 받은 것). 부모님이 지운 기록은 뺌 */
-interface EnglishRow { s: number; c: number; t: number; u: number; d?: boolean }
-function englishGone(): Record<string, number> { return readJSON<Record<string, number>>(K.englishGone, {}); }
-function englishRows(): Map<number, EnglishRow> {
-  const out = new Map<number, EnglishRow>();
-  const cache = readJSON<Record<string, EnglishRow>>(K.cacheEnglish, {});
-  for (const [k, v] of Object.entries(cache)) if (!v.d) out.set(Number(k), v);
-  const local = readJSON<any[]>(ENGLISH.records, []);
-  for (const r of Array.isArray(local) ? local : []) {
-    if (!r || typeof r.ts !== 'number') continue;
-    out.set(r.ts, { s: Number(r.stars) || 0, c: Number(r.correct) || 0, t: Number(r.total) || 0, u: r.ts });
-  }
-  for (const ts of Object.keys(englishGone())) out.delete(Number(ts));
-  return out;
+/** 요약 과목의 기록 (이 기기 + 다른 기기에서 받은 것). 부모님이 지운 기록은 뺌 */
+interface LogRow { s: number; c: number; t: number; u: number; d?: boolean }
+const goneOf = (s: LogSubject) => readJSON<Record<string, number>>(LOG[s].gone, {});
+function localRecords(s: LogSubject): any[] {
+  const v = readJSON<any[]>(LOG[s].records, []);
+  return Array.isArray(v) ? v.filter(r => r && typeof r.ts === 'number') : [];
 }
-
-/** 생각 기록 (영어와 같은 방식). 부모님이 지운 기록은 뺌 */
-function thinkingGone(): Record<string, number> { return readJSON<Record<string, number>>(K.thinkingGone, {}); }
-function thinkingRows(): Map<number, EnglishRow> {
-  const out = new Map<number, EnglishRow>();
-  const cache = readJSON<Record<string, EnglishRow>>(K.cacheThinking, {});
-  for (const [k, v] of Object.entries(cache)) if (!v.d) out.set(Number(k), v);
-  const local = readJSON<any[]>(THINKING.records, []);
-  for (const r of Array.isArray(local) ? local : []) {
-    if (!r || typeof r.ts !== 'number') continue;
-    out.set(r.ts, { s: Number(r.stars) || 0, c: Number(r.correct) || 0, t: Number(r.total) || 0, u: r.ts });
-  }
-  for (const ts of Object.keys(thinkingGone())) out.delete(Number(ts));
+function logRows(s: LogSubject): Map<number, LogRow> {
+  const out = new Map<number, LogRow>();
+  for (const [k, v] of Object.entries(readJSON<Record<string, LogRow>>(LOG[s].cache, {}))) if (!v.d) out.set(Number(k), v);
+  for (const r of localRecords(s)) out.set(r.ts, { s: Number(r.stars) || 0, c: Number(r.correct) || 0, t: Number(r.total) || 0, u: r.ts });
+  for (const ts of Object.keys(goneOf(s))) out.delete(Number(ts));
   return out;
 }
 
@@ -249,20 +248,19 @@ export function summary(now = Date.now()): Summary {
   const ledgerHint = led.filter(e => e.kind !== 'gift').reduce((a, e) => a + (e.amount || 0), 0);
   const gifted = led.filter(e => e.kind === 'gift').reduce((a, e) => a + (e.amount || 0), 0);
   const couponSpent = coupons().filter(c => !c.canceledAt).reduce((a, c) => a + (c.price || 0), 0);
-  let englishEarned = 0, todayEnglish = 0;
-  for (const [ts, r] of englishRows()) {
-    englishEarned += r.s;
-    if (ts >= today) todayEnglish += r.t;
-  }
-  let todayThinking = 0;   // 생각 기록의 별은 세지 않음 (별 없는 과목)
-  for (const [ts, r] of thinkingRows()) if (ts >= today) todayThinking += r.t;
-  const earned = mathEarned + hanjaEarned + englishEarned;
+  const log = (id: LogSubject) => {
+    let stars = 0, solved = 0;
+    for (const [ts, r] of logRows(id)) { if (!LOG[id].noStars) stars += r.s; if (ts >= today) solved += r.t; }
+    return { stars, solved };
+  };
+  const english = log('english'), thinking = log('thinking'), korean = log('korean');
+  const earned = mathEarned + hanjaEarned + english.stars + korean.stars;
   const spent = mathHint + ledgerHint + couponSpent;
   return {
-    mathEarned, hanjaEarned, englishEarned, earned, gifted, spent,
+    mathEarned, hanjaEarned, englishEarned: english.stars, koreanEarned: korean.stars, earned, gifted, spent,
     balance: Math.max(0, earned + gifted - spent),
     hallCount: Math.floor(earned / 100),
-    todayMath, todayHanja, todayEnglish, todayThinking,
+    todayMath, todayHanja, todayEnglish: english.solved, todayThinking: thinking.solved, todayKorean: korean.solved,
   };
 }
 
@@ -293,7 +291,7 @@ export function spendHistory(limit = 50): SpendRow[] {
 // 힌트로 별 쓰기 (모든 과목 1개)
 // ─────────────────────────────────────────────
 export const HINT_COST = 1;
-const SUBJECT_KO: Record<Subject, string> = { math: '수학', hanja: '한자', english: '영어', thinking: '생각' };
+export const SUBJECT_KO: Record<Subject, string> = { math: '수학', hanja: '한자', english: '영어', thinking: '생각', korean: '국어' };
 
 /** 놀이터: 그날 무료 횟수를 다 쓴 뒤 한 판에 별 1개 (playground.tsx) */
 export const PLAY_COST = 1;
@@ -531,9 +529,8 @@ export function migrateHanjaLegacy() {
 export function childName(): string {
   const m = readJSON<any>(MATH.config, {});
   const h = readJSON<any>(HANJA.config, {});
-  const e = readJSON<any>(ENGLISH.config, {});
-  const t = readJSON<any>(THINKING.config, {});
-  return String(m?.childName || h?.childName || e?.childName || t?.childName || '').trim();
+  const rest = LOG_SUBJECTS.map(s => readJSON<any>(LOG[s].config, {})?.childName);
+  return String([m?.childName, h?.childName, ...rest].find(Boolean) || '').trim();
 }
 /** 허브 부모 PIN: 허브에서 정한 값 → 수학 PIN → 한자 PIN → 1234 */
 /**
@@ -544,20 +541,18 @@ export function hubPin(): string {
   try { return localStorage.getItem(K.pin) || ''; } catch { return ''; }
 }
 export function setHubPin(pin: string) { localStorage.setItem(K.pin, pin); prefsChanged(); }
-/** 과목 앱 PIN들 (수학, 한자, 영어, 생각. 바꾸지 않았으면 1234) */
+/** 과목 앱 PIN들 (수학·한자는 바꾸지 않았으면 1234) */
 export function subjectPins(): string[] {
   const get = (k: string) => { try { return localStorage.getItem(k) || '1234'; } catch { return '1234'; } };
-  // 영어 PIN은 바꾼 경우에만 (영어 앱을 아직 안 쓴 기기에서 처음 PIN 1234가 다시 통하지 않게)
-  // 영어·생각 PIN은 바꾼 경우에만 (그 앱을 아직 안 쓴 기기에서 처음 PIN 1234가 다시 통하지 않게)
-  let en = '', th = '';
-  try { en = localStorage.getItem(ENGLISH.pin) || ''; th = localStorage.getItem(THINKING.pin) || ''; } catch { /* 없음 */ }
-  return [...new Set([get(MATH.pin), get(HANJA.pin), ...(en ? [en] : []), ...(th ? [th] : [])])];
+  // 나머지 과목 PIN은 바꾼 경우에만 (그 앱을 아직 안 쓴 기기에서 처음 PIN 1234가 다시 통하지 않게)
+  const rest = LOG_SUBJECTS.map(s => { try { return localStorage.getItem(LOG[s].pin) || ''; } catch { return ''; } }).filter(Boolean);
+  return [...new Set([get(MATH.pin), get(HANJA.pin), ...rest])];
 }
 /** 새 에이스 홈 PIN으로 쓸 수 있는지. 안 되면 이유 */
 export function hubPinProblem(pin: string): string | null {
   if (!/^\d{4}$/.test(pin)) return 'PIN은 숫자 4자리예요';
   if (pin === '1234') return '처음 PIN(1234)은 쓸 수 없어요';
-  if (subjectPins().includes(pin)) return '과목 에이스(수학·한자·영어·생각) PIN과 다른 번호로 정해 주세요';
+  if (subjectPins().includes(pin)) return '과목 에이스 PIN과 다른 번호로 정해 주세요';
   return null;
 }
 
@@ -583,78 +578,50 @@ export function hanjaRecordFor(ts: number): any | null {
   return r ? { ...r, updatedAt: r.ts } : null;
 }
 
-/** 영어 기록 → 서버로 보낼 것 (별 계산에 필요한 것만. 지운 기록은 "지움" 표시로 덮어씀) */
-export function englishRecordFor(ts: number): any | null {
-  const gone = englishGone()[ts];
+/** 요약 과목 기록 → 서버로 보낼 것 (별·문제 수 계산에 필요한 것만. 지운 기록은 "지움" 표시로 덮어씀) */
+export function logRecordFor(s: LogSubject, ts: number): any | null {
+  const gone = goneOf(s)[ts];
   if (gone) return { ts, deleted: true, stars: 0, correct: 0, total: 0, updatedAt: gone };
-  const local = readJSON<any[]>(ENGLISH.records, []);
-  const r = Array.isArray(local) ? local.find(x => x && x.ts === ts) : null;
-  return r ? { ts: r.ts, date: r.date, menu: r.menu, stars: Number(r.stars) || 0, correct: Number(r.correct) || 0, total: Number(r.total) || 0, updatedAt: r.ts } : null;
+  const r = localRecords(s).find(x => x.ts === ts);
+  return r ? { ts: r.ts, date: r.date, menu: r.menu ?? r.kind, stars: LOG[s].noStars ? 0 : Number(r.stars) || 0, correct: Number(r.correct) || 0, total: Number(r.total) || 0, updatedAt: r.ts } : null;
 }
-export function applyServerEnglish(records: any[]) {
+export function applyServerLog(s: LogSubject, records: any[]) {
   if (!records.length) return;
-  const cache = readJSON<Record<string, EnglishRow>>(K.cacheEnglish, {});
+  const cache = readJSON<Record<string, LogRow>>(LOG[s].cache, {});
   for (const r of records) {
     if (!r || typeof r.ts !== 'number') continue;
     const u = Number(r.updatedAt) || r.ts;
     if (cache[r.ts] && cache[r.ts].u > u) continue;
     cache[r.ts] = r.deleted ? { s: 0, c: 0, t: 0, u, d: true } : { s: Number(r.stars) || 0, c: Number(r.correct) || 0, t: Number(r.total) || 0, u };
   }
-  writeJSON(K.cacheEnglish, cache);
+  writeJSON(LOG[s].cache, cache);
 }
-/** 영어 앱 처음 한 번: 지금까지의 영어 기록을 서버로 올림 (다른 기기에서 별을 계산할 수 있게) */
-export function migrateEnglishRecords() {
-  if (localStorage.getItem(K.migratedEnglish)) return;
-  const recs = readJSON<any[]>(ENGLISH.records, []);
-  for (const r of Array.isArray(recs) ? recs : []) if (r && typeof r.ts === 'number') markDirty('english', r.ts);
-  localStorage.setItem(K.migratedEnglish, '1');
+/** 그 과목 앱에서 처음 한 번: 지금까지의 기록을 서버로 올림 (다른 기기에서 별을 계산할 수 있게) */
+export function migrateRecords(s: LogSubject) {
+  if (localStorage.getItem(LOG[s].migrated)) return;
+  for (const r of localRecords(s)) markDirty(s, r.ts);
+  localStorage.setItem(LOG[s].migrated, '1');
 }
-/** 영어 기록 지우기 (부모님 "기록 정리"): 이 기기에서 보이는 영어 기록 전부를 지운 것으로 표시하고 서버에도 알림 */
-export function forgetEnglishRecords() {
-  const gone = englishGone();
+/** 기록 지우기 (부모님): 이 기기에서 보이는 그 과목 기록 전부를 지운 것으로 표시하고 서버에도 알림 */
+export function forgetRecords(s: LogSubject) {
+  const gone = goneOf(s);
   const now = Date.now();
-  const ids = new Set<number>(Object.keys(readJSON<Record<string, EnglishRow>>(K.cacheEnglish, {})).map(Number));
-  for (const r of readJSON<any[]>(ENGLISH.records, [])) if (r && typeof r.ts === 'number') ids.add(r.ts);
-  for (const ts of ids) if (!gone[ts]) { gone[ts] = now; markDirty('english', ts); }
-  writeJSON(K.englishGone, gone);
+  const ids = new Set<number>(Object.keys(readJSON<Record<string, LogRow>>(LOG[s].cache, {})).map(Number));
+  for (const r of localRecords(s)) ids.add(r.ts);
+  for (const ts of ids) if (!gone[ts]) { gone[ts] = now; markDirty(s, ts); }
+  writeJSON(LOG[s].gone, gone);
   notifyWallet();
 }
 
-/** 생각 기록 → 서버로 보낼 것 (오늘 푼 문제 수 계산에 필요한 것만. 별은 늘 0으로 보냄) */
-export function thinkingRecordFor(ts: number): any | null {
-  const gone = thinkingGone()[ts];
-  if (gone) return { ts, deleted: true, stars: 0, correct: 0, total: 0, updatedAt: gone };
-  const local = readJSON<any[]>(THINKING.records, []);
-  const r = Array.isArray(local) ? local.find(x => x && x.ts === ts) : null;
-  return r ? { ts: r.ts, date: r.date, menu: r.menu, stars: 0, correct: Number(r.correct) || 0, total: Number(r.total) || 0, updatedAt: r.ts } : null;
+/** 이름표마다 보낼 기록 만들기 / 받은 기록 반영 (aceSync.ts) */
+export function recordFor(p: SyncProfile, id: number): any | null {
+  return p === 'wallet' ? walletRecordFor(id) : isLog(p) ? logRecordFor(p, id) : hanjaRecordFor(id);
 }
-export function applyServerThinking(records: any[]) {
-  if (!records.length) return;
-  const cache = readJSON<Record<string, EnglishRow>>(K.cacheThinking, {});
-  for (const r of records) {
-    if (!r || typeof r.ts !== 'number') continue;
-    const u = Number(r.updatedAt) || r.ts;
-    if (cache[r.ts] && cache[r.ts].u > u) continue;
-    cache[r.ts] = r.deleted ? { s: 0, c: 0, t: 0, u, d: true } : { s: Number(r.stars) || 0, c: Number(r.correct) || 0, t: Number(r.total) || 0, u };
-  }
-  writeJSON(K.cacheThinking, cache);
-}
-/** 생각 앱 처음 한 번: 이 기기의 생각 기록을 서버로 올림 */
-export function migrateThinkingRecords() {
-  if (localStorage.getItem(K.migratedThinking)) return;
-  const recs = readJSON<any[]>(THINKING.records, []);
-  for (const r of Array.isArray(recs) ? recs : []) if (r && typeof r.ts === 'number') markDirty('thinking', r.ts);
-  localStorage.setItem(K.migratedThinking, '1');
-}
-/** 생각 기록 지우기 (부모님): 지운 것으로 표시하고 서버에도 알림 */
-export function forgetThinkingRecords() {
-  const gone = thinkingGone();
-  const now = Date.now();
-  const ids = new Set<number>(Object.keys(readJSON<Record<string, EnglishRow>>(K.cacheThinking, {})).map(Number));
-  for (const r of readJSON<any[]>(THINKING.records, [])) if (r && typeof r.ts === 'number') ids.add(r.ts);
-  for (const ts of ids) if (!gone[ts]) { gone[ts] = now; markDirty('thinking', ts); }
-  writeJSON(K.thinkingGone, gone);
-  notifyWallet();
+export function applyServer(p: SyncProfile | 'default', records: any[]) {
+  if (p === 'wallet') applyServerWallet(records);
+  else if (p === 'default') applyServerMath(records);
+  else if (isLog(p)) applyServerLog(p, records);
+  else applyServerHanja(records);
 }
 
 /** 서버에서 받은 지갑 기록 반영 (같은 번호는 나중에 고친 쪽이 이김, 축하는 합침) */
@@ -667,7 +634,7 @@ export function applyServerWallet(records: any[]) {
     if (!r || typeof r.ts !== 'number') continue;
     const u = Number(r.updatedAt) || r.ts;
     if (r.kind === 'hint' || r.kind === 'gift' || r.kind === 'play') {
-      if (!led[r.ts] || u > led[r.ts].updatedAt) led[r.ts] = { id: r.ts, kind: r.kind, amount: Number(r.amount) || 0, subject: r.subject === 'math' || r.subject === 'english' || r.subject === 'thinking' ? r.subject : 'hanja', note: String(r.note || ''), updatedAt: u };
+      if (!led[r.ts] || u > led[r.ts].updatedAt) led[r.ts] = { id: r.ts, kind: r.kind, amount: Number(r.amount) || 0, subject: r.subject in SUBJECT_KO ? r.subject : 'hanja', note: String(r.note || ''), updatedAt: u };
     } else if (r.kind === 'coupon') {
       if (!cps[r.ts] || u > cps[r.ts].updatedAt) {
         const { kind, ts, profileId, ...rest } = r;

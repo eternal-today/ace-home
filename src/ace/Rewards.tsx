@@ -1,6 +1,6 @@
 /**
  * 과목 앱 아이 홈의 보상 부분 — 모든 에이스가 같은 모양으로 씀
- * ※ src/ace 폴더는 허브·수학·한자·영어·생각 다섯 저장소에 똑같이 들어 있음. 고치면 다섯 곳에 같이 복사.
+ * ※ src/ace 폴더는 에이스 여섯 저장소(허브·수학·한자·영어·생각·국어)에 똑같이 들어 있음. 고치면 여섯 곳에 같이 복사.
  *
  *  <AceRewardCards>  아이 홈 오른쪽: ② 내 보상(과목 뱃지 + 가장 가까운 목표) ③ 찬스 바꾸기 ④ 명예의 전당
  *  <AceRewardsSheet> 별 잔액을 누르면 뜨는 "내 보상" 창: 별, 다음 목표, 쿠폰(보기만), 뱃지, 최근 내역
@@ -11,7 +11,7 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, ChevronRight, Flame, Gem, Lock, Sprout, Star, Ticket, Trophy, X } from 'lucide-react';
-import { Summary, couponState, coupons, daysLeft, mathWishCoupons, spendHistory, useWallet } from './wallet';
+import { SUBJECT_KO, Summary, couponState, coupons, daysLeft, mathWishCoupons, spendHistory, useWallet } from './wallet';
 import { TIERS } from './chances';
 import { SUBJECTS, SubjectId, goHome } from './links';
 
@@ -26,10 +26,8 @@ export interface RewardProps {
 
 export interface Goal { key: string; emoji: string; label: string; at: number; cur: number }
 
-const SUBJECT_SHORT: Record<SubjectId, string> = { math: '수학', hanja: '한자', english: '영어', thinking: '생각' };
-
 function subjectEarned(w: Summary, s: SubjectId): number {
-  return s === 'math' ? w.mathEarned : s === 'english' ? w.englishEarned : s === 'thinking' ? 0 : w.hanjaEarned;
+  return { math: w.mathEarned, hanja: w.hanjaEarned, english: w.englishEarned, thinking: 0, korean: w.koreanEarned }[s];
 }
 
 /** 다음 목표: 뱃지(과목 번 별), 찬스(남은 별), 명예의 전당(합산 번 별) — 남은 별이 적은 순 */
@@ -131,7 +129,7 @@ export function AceRewardsSheet({ open, onClose, childName, subject, badges, got
   const wishes = mathWishCoupons();
   const recent = open ? spendHistory(6) : [];
   const name = childName?.trim();
-  const short = SUBJECT_SHORT[subject];
+  const short = SUBJECT_KO[subject];
 
   return (
     <AnimatePresence>
@@ -154,11 +152,11 @@ export function AceRewardsSheet({ open, onClose, childName, subject, badges, got
               <button onClick={onClose} aria-label="닫기"
                 className="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center active:scale-90"><X size={20} /></button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center -mt-2">
+            <div className="grid grid-cols-3 gap-2 text-center -mt-2">
               {SUBJECTS.filter(s => !s.noStars).map(s => (
                 <div key={s.id} className="bg-slate-50 rounded-2xl p-3">
                   <div className="text-lg font-black font-display" style={{ color: s.color }}>{subjectEarned(w, s.id)}</div>
-                  <div className="text-[11px] font-bold text-slate-500">{SUBJECT_SHORT[s.id]}에서 번 별</div>
+                  <div className="text-[11px] font-bold text-slate-500">{SUBJECT_KO[s.id]}에서 번 별</div>
                 </div>
               ))}
               <div className="bg-slate-50 rounded-2xl p-3">

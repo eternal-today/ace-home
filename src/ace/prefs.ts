@@ -1,8 +1,8 @@
 /**
  * 부모님 설정의 기기 간 동기화 (이름표 prefs)
- * ※ src/ace 폴더는 허브·수학·한자·영어·생각 다섯 저장소에 똑같이 들어 있음. 고치면 다섯 곳에 같이 복사.
+ * ※ src/ace 폴더는 에이스 여섯 저장소(허브·수학·한자·영어·생각·국어)에 똑같이 들어 있음. 고치면 여섯 곳에 같이 복사.
  *
- * 맞추는 것: 한자·영어·생각 설정과 PIN, 생각 해설 PIN, 에이스 홈 PIN, AI 키(Gemini, 에이스 홈에 넣은 키)
+ * 맞추는 것: 한자·영어·생각·국어 설정과 PIN, 생각 해설 PIN, 에이스 홈 PIN, AI 키(Gemini, 에이스 홈에 넣은 키)
  *   생각나무(이름·종류·숲 / 물은 '쌓기 기록'으로 기기마다 쌓은 것을 합침), 생각 난이도·만난 유형·메달, 영어에서 부모님이 넣은 표현
  *   - 수학 설정·PIN은 수학 앱이 자기 동기화로 이미 맞춤 (여기서는 다루지 않음)
  *   - 한자 설정 안의 예전 AI 키(geminiKey)는 올리지 않음 (공통 키를 씀)
@@ -42,6 +42,8 @@ const ITEMS: Item[] = [
   { id: 13, key: 'thinking_seen', type: 'json', weight: () => count('thinking_records') },     // 생각: 만난 유형 (전략 카드로 소개한 것)
   { id: 14, key: 'thinking_medals', type: 'json', weight: () => count('thinking_records') },   // 생각: 스무고개 메달
   { id: 15, key: 'ace_chance_set', type: 'json' },   // 에이스 홈: 부모님이 고친 찬스 목록·단계 설정
+  { id: 16, key: 'korean_config', type: 'json', weight: () => count('korean_records') },
+  { id: 17, key: 'korean_parent_pin', type: 'text', weight: () => count('korean_records') },
 ];
 const BY_ID = new Map(ITEMS.map(i => [i.id, i]));
 
@@ -50,7 +52,7 @@ const BY_ID = new Map(ITEMS.map(i => [i.id, i]));
  * 예전 코드는 모르는 항목을 건너뛰면서도 받은 위치(cursor)는 앞으로 옮겨서, 다른 기기가 먼저 올린 새 항목을
  * 영영 받지 못했음 (2026-11-01 생각나무가 부모님 기기로 넘어오지 않던 원인). 판 번호가 오르면 처음부터 다시 받는다.
  */
-export const PREFS_VERSION = 3;   // 3: 합치는 기록(한자·영어 기억 상자, 영어 진행, 수학 개념노트) 추가
+export const PREFS_VERSION = 4;   // 4: 국어 설정·PIN·기억 상자 추가. 3: 합치는 기록(한자·영어 기억 상자, 영어 진행, 수학 개념노트) 추가
 
 /**
  * 쌓기만 하는 기록 — 기기마다 따로 쌓은 것을 모두 합침 (가장 나중 것이 이기는 방식이 아님)
@@ -61,7 +63,7 @@ const LOG_DIRTY = 'ace_prefs_log_dirty';   // [[이름, 시각]] 아직 올리�
 
 /**
  * 합치는 기록 — 항목(글자·표현·단원)마다 따로 비교해 합침. 한쪽에만 있는 것은 더하고, 둘 다 있으면 규칙대로 고름.
- *   hanja_cards / english_cards : 기억 상자(도감). 더 최근에 푼 쪽(last)이 이김
+ *   hanja_cards / english_cards / korean_cards : 기억 상자(도감). 더 최근에 푼 쪽(last)이 이김
  *   english_progress             : 영어 단계 진행. 단계는 큰 쪽, 본 개념은 합침, 확인은 한 번이라도 했으면 함
  *   concept_done                 : 수학 개념노트 다 읽음. 둘 다 있으면 먼저 읽은 시각
  * 서버 칸 하나에 담는 글자 수 한계가 있어 짧게 줄이고 여러 묶음(bucket)으로 나눠 올림. 바뀐 묶음만 다시 올림.
@@ -86,6 +88,7 @@ const MERGES: MergeSpec[] = [
         : typeof a === 'number' || typeof b === 'number' ? Math.max(Number(a) || 0, Number(b) || 0) : (b ?? a),
   },
   { key: 'concept_done', base: 100300, buckets: 1, pack: v => v, unpack: v => v, merge: (a, b) => Math.min(Number(a) || Infinity, Number(b) || Infinity) },
+  { key: 'korean_cards', base: 100400, buckets: 8, pack: cardPack, unpack: cardUnpack, merge: newerCard },
 ];
 const MERGE_META = 'ace_prefs_merge_meta';   // { 기록 번호: 서버와 마지막으로 맞춘 묶음의 지문 }
 
